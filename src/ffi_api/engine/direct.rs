@@ -3553,12 +3553,8 @@ impl CoreEngine {
     /// It returns whether the marker and old-domain state changed.  Callers
     /// that observe `true` must include the conversation and MLS state in
     /// their normal persistence batch.
-    pub(crate) fn try_complete_direct_recover(
-        &mut self,
-        conversation_id: &str,
-        successor_accepted: bool,
-    ) -> bool {
-        if !successor_accepted || !self.conversation_is_direct(conversation_id) {
+    pub(crate) fn try_complete_direct_recover(&mut self, conversation_id: &str) -> bool {
+        if !self.conversation_is_direct(conversation_id) {
             return false;
         }
         // A restored legacy row still contains a self-contained provider dump
@@ -3570,7 +3566,8 @@ impl CoreEngine {
         let Some(state) = self.state.conversations.get(conversation_id) else {
             return false;
         };
-        if !state.pcs.pending_commits.is_empty()
+        if state.pcs.pcs_successor_accepted_epoch.is_none()
+            || !state.pcs.pending_commits.is_empty()
             || !state.pcs.unconfirmed.is_empty()
             || !state.rebuild.is_empty()
         {
@@ -3580,8 +3577,6 @@ impl CoreEngine {
             self.conversation_id_for_lane(&item.envelope.lane)
                 .as_deref()
                 == Some(conversation_id)
-        }) || self.state.outbox.iter().any(|envelope| {
-            self.conversation_id_for_lane(&envelope.lane).as_deref() == Some(conversation_id)
         });
         if has_pending_outbox {
             return false;
@@ -3604,6 +3599,7 @@ impl CoreEngine {
         if let Some(lanes) = state.lanes.as_mut() {
             lanes.clear_previous_inbound_wrap();
         }
+        state.pcs.pcs_successor_accepted_epoch = None;
         state.pcs.pcs_recovered_epoch = Some(epoch);
         true
     }
@@ -3626,8 +3622,13 @@ impl CoreEngine {
             })
             .unwrap_or_default();
         let successor_accepted = !resolved.is_empty();
+        if successor_accepted {
+            if let Some(state) = self.state.conversations.get_mut(conversation_id) {
+                state.pcs.pcs_successor_accepted_epoch = Some(peer_epoch);
+            }
+        }
         self.discard_pending_commits(resolved);
-        self.try_complete_direct_recover(conversation_id, successor_accepted);
+        self.try_complete_direct_recover(conversation_id);
     }
 
     /// Whether an outbox item waits for its session's peer to join; see

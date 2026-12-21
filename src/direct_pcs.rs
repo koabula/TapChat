@@ -158,6 +158,11 @@ pub struct DirectPcsState {
     /// successor and all old-domain roots have converged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pcs_recovered_epoch: Option<u64>,
+    /// The latest local successor the peer has authenticated.  It remains
+    /// pending when the first recovery attempt is blocked by a durable
+    /// outbox item, so a later append acknowledgement can retry the gate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pcs_successor_accepted_epoch: Option<u64>,
 }
 
 /// Before the pending set, state kept at most one own commit, as
@@ -213,6 +218,7 @@ impl DirectPcsState {
         self.pending_commits.push(commit);
         self.rotate_now = false;
         self.pcs_recovered_epoch = None;
+        self.pcs_successor_accepted_epoch = None;
     }
 
     /// Our latest commit that is still pending.

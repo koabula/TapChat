@@ -1774,12 +1774,26 @@ impl CoreEngine {
                         }
                     };
                 let append_delivery = self.handle_append_delivery_result(&message_id, &result);
+                let recover_conversation_id = self
+                    .state
+                    .pending_outbox
+                    .iter()
+                    .find(|item| item.envelope.mid == message_id)
+                    .and_then(|item| self.conversation_id_for_lane(&item.envelope.lane));
                 self.state
                     .pending_outbox
                     .retain(|item| item.envelope.mid != message_id);
                 let mut persist_ops = vec![PersistOp::DeleteOutgoingEnvelope {
                     message_id: message_id.clone(),
                 }];
+                if let Some(conversation_id) = recover_conversation_id {
+                    if self.try_complete_direct_recover(&conversation_id) {
+                        persist_ops.push(PersistOp::SaveConversation {
+                            conversation_id: conversation_id.clone(),
+                        });
+                        persist_ops.push(PersistOp::SaveMlsState { conversation_id });
+                    }
+                }
                 if let Some(conversation_id) = append_delivery.saved_conversation_id {
                     persist_ops.push(PersistOp::SaveConversation { conversation_id });
                 }
@@ -4027,7 +4041,12 @@ impl CoreEngine {
                                     // The gate still refuses while any old
                                     // outbox or provider copy remains.
                                     if replaces_session {
-                                        self.try_complete_direct_recover(&conversation_id, true);
+                                        if let Some(state) =
+                                            self.state.conversations.get_mut(&conversation_id)
+                                        {
+                                            state.pcs.pcs_successor_accepted_epoch = Some(epoch);
+                                        }
+                                        self.try_complete_direct_recover(&conversation_id);
                                     }
                                     self.record_authenticated_inbound(
                                         &conversation_id,

@@ -17847,6 +17847,13 @@ pub(crate) mod tests {
             .conversations
             .get_mut(&conversation_id)
             .expect("conversation")
+            .pcs
+            .pcs_successor_accepted_epoch = Some(epoch);
+        engine
+            .state
+            .conversations
+            .get_mut(&conversation_id)
+            .expect("conversation")
             .lanes
             .as_mut()
             .expect("lanes")
@@ -17861,15 +17868,18 @@ pub(crate) mod tests {
             .conversations
             .get_mut(&conversation_id)
             .expect("conversation");
-        conversation.pcs.pending_commits.push(crate::direct_pcs::PendingCommit {
-            base_epoch: epoch,
-            commit_hash: "sha256:test".into(),
-            won_arbitration: true,
-            wrap_key: Some([9; crate::lane_wrap::WRAP_KEY_LEN]),
-            inbound_key: Some([10; crate::lane_wrap::WRAP_KEY_LEN]),
-            key_package_b64: None,
-            made_at_ms: 0,
-        });
+        conversation
+            .pcs
+            .pending_commits
+            .push(crate::direct_pcs::PendingCommit {
+                base_epoch: epoch,
+                commit_hash: "sha256:test".into(),
+                won_arbitration: true,
+                wrap_key: Some([9; crate::lane_wrap::WRAP_KEY_LEN]),
+                inbound_key: Some([10; crate::lane_wrap::WRAP_KEY_LEN]),
+                key_package_b64: None,
+                made_at_ms: 0,
+            });
         assert!(
             !engine.try_complete_direct_recover(&conversation_id),
             "a pending commit keeps Recover closed"
@@ -17909,17 +17919,29 @@ pub(crate) mod tests {
             .expect("lanes")
             .outbound_lane
             .clone();
-        engine.state.outbox.push(Envelope::with_bytes(
-            chat.bob_device_id.clone(),
-            lane,
-            crate::model::random_opaque_id(),
-            "AA",
-        ));
+        engine
+            .state
+            .pending_outbox
+            .push(crate::ffi_api::types::PendingOutboxItem {
+                envelope: Envelope::with_bytes(
+                    chat.bob_device_id.clone(),
+                    lane,
+                    crate::model::random_opaque_id(),
+                    "AA",
+                ),
+                peer_user_id: "peer".into(),
+                retries: 0,
+                in_flight: false,
+                app_message_id: None,
+                plaintext_cache: None,
+                identity_refresh_attempted: false,
+                durable: true,
+            });
         assert!(
             !engine.try_complete_direct_recover(&conversation_id),
             "a queued envelope keeps Recover closed"
         );
-        engine.state.outbox.clear();
+        engine.state.pending_outbox.clear();
         engine.state.mls_rows_carry_store = true;
         assert!(
             !engine.try_complete_direct_recover(&conversation_id),
@@ -17930,12 +17952,7 @@ pub(crate) mod tests {
         assert!(engine.try_complete_direct_recover(&conversation_id));
         let recovered = &engine.state.conversations[&conversation_id];
         assert_eq!(recovered.pcs.pcs_recovered_epoch, Some(epoch));
-        assert!(recovered
-            .lanes
-            .as_ref()
-            .expect("lanes")
-            .wrap_prev
-            .is_none());
+        assert!(recovered.lanes.as_ref().expect("lanes").wrap_prev.is_none());
 
         let restored = CoreEngine::try_from_restored_state(engine.refresh_snapshot())
             .expect("restore recovered snapshot");
