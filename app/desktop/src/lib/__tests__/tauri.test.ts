@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
+  actOnMessageRequest,
   beginRecoveryPhraseReveal,
   completeRecoveryPhraseReveal,
   createOrLoadIdentity,
@@ -26,6 +27,20 @@ import {
 describe("tauri identity wrappers", () => {
   beforeEach(() => {
     tauriMocks.invoke.mockReset();
+  });
+
+  it("passes the reviewed author only when accepting a message request", async () => {
+    await actOnMessageRequest("r1", "accept", "user:alice");
+    expect(tauriMocks.invoke).toHaveBeenCalledWith("act_on_message_request", {
+      requestId: "r1",
+      action: "accept",
+      expectedAuthorUserId: "user:alice",
+    });
+    await actOnMessageRequest("r2", "reject");
+    expect(tauriMocks.invoke).toHaveBeenCalledWith("act_on_message_request", {
+      requestId: "r2",
+      action: "reject",
+    });
   });
 
   it("forwards display name when creating or loading an identity", async () => {

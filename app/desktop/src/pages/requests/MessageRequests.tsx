@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { invokeApp as invoke } from "@/lib/tauri";
+import { actOnMessageRequest, invokeApp as invoke } from "@/lib/tauri";
 import { normalizeAppError, presentError } from "@/lib/errors";
 
 import { useContactsStore } from "@/store/contacts";
@@ -10,7 +10,6 @@ import { useMessageRequestsStore } from "@/store/requests";
 import type {
   ContactSummary,
   ConversationSummary,
-  MessageRequestActionOutput,
   MessageRequestItem,
 } from "@/lib/types";
 
@@ -31,7 +30,7 @@ interface RequestRow {
 }
 
 function canAccept(preview?: WelcomePreview): boolean {
-  return Boolean(preview?.identity_bundle_ref?.trim());
+  return Boolean(preview?.author_user_id && preview.identity_bundle_ref?.trim());
 }
 
 export default function MessageRequests() {
@@ -113,10 +112,7 @@ export default function MessageRequests() {
     setActing(requestId);
     setActionNotice(null);
     try {
-      const result = await invoke<MessageRequestActionOutput>("act_on_message_request", {
-        requestId,
-        action,
-      });
+      const result = await actOnMessageRequest(requestId, action, preview?.author_user_id);
       removeRequest(requestId);
       setRows((current) => current.filter((row) => row.request.request_id !== requestId));
 

@@ -68,10 +68,27 @@ pub async fn act_on_message_request(
     state: State<'_, AppState>,
     request_id: String,
     action: String,
+    expected_author_user_id: Option<String>,
 ) -> crate::errors::DesktopResult<MessageRequestActionOutput> {
     // Tauri's generated dispatcher already carries a sizeable stack frame on
     // Windows. Keep this command's multi-step async state machine on the heap.
-    Ok(Box::pin(act_on_message_request_impl(app, state, request_id, action)).await?)
+    Ok(Box::pin(act_on_message_request_impl(
+        app,
+        state,
+        request_id,
+        action,
+        expected_author_user_id,
+    ))
+    .await?)
+}
+
+// The inbox assigns the request ID. Only the author in the verified preview
+// identifies the contact the user agreed to add.
+fn ensure_reviewed_author(expected: Option<&str>, author: &str) -> Result<(), String> {
+    if expected != Some(author) || author.is_empty() {
+        return Err("Please review the sender again before accepting this request.".into());
+    }
+    Ok(())
 }
 
 async fn act_on_message_request_impl(
@@ -79,6 +96,7 @@ async fn act_on_message_request_impl(
     state: State<'_, AppState>,
     request_id: String,
     action: String,
+    expected_author_user_id: Option<String>,
 ) -> Result<MessageRequestActionOutput, String> {
     let action_enum = match action.as_str() {
         "accept" => MessageRequestAction::Accept,
@@ -115,6 +133,7 @@ async fn act_on_message_request_impl(
             .view_model
             .and_then(|vm| vm.welcome_preview)
             .ok_or_else(|| "welcome preview was not returned by core".to_string())?;
+            ensure_reviewed_author(expected_author_user_id.as_deref(), &preview.author_user_id)?;
             let sender_bundle_share_url = preview
                 .identity_bundle_ref
                 .clone()
@@ -297,4 +316,17 @@ pub async fn revoke_contact(
     )
     .await
     .map_err(crate::errors::DesktopError::from)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_reviewed_author;
+
+    #[test]
+    fn acceptance_requires_the_author_shown_to_the_user() {
+        assert!(ensure_reviewed_author(Some("user:alice"), "user:alice").is_ok());
+        assert!(ensure_reviewed_author(Some("user:alice"), "user:bob").is_err());
+        assert!(ensure_reviewed_author(None, "user:alice").is_err());
+        assert!(ensure_reviewed_author(Some(""), "").is_err());
+    }
 }

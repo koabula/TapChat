@@ -7,6 +7,7 @@ import type {
   ConversationSummary,
   ContactSummary,
   ContactLinkPreview,
+  MessageRequestActionOutput,
   MessagePage,
   PreflightResult,
   CloudflareStatus,
@@ -245,10 +246,12 @@ export async function listMessageRequests(): Promise<CoreOutput> {
 export async function actOnMessageRequest(
   requestId: string,
   action: "accept" | "reject",
-): Promise<CoreOutput> {
+  expectedAuthorUserId?: string,
+): Promise<MessageRequestActionOutput> {
   return invoke("act_on_message_request", {
     requestId,
     action,
+    ...(action === "accept" && { expectedAuthorUserId }),
   });
 }
 
