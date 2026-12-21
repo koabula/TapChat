@@ -7,21 +7,6 @@
 # feature (tauri-plugin-log -> byte-unit -> rust_decimal). It is absent from the
 # production feature graph. Remove this entry when rust_decimal no longer locks
 # the vulnerable optional version.
-# zip 4 is pulled in by tauri-plugin-updater, and only on Windows. The locked
-# 2.10.1 requires zip ^4; 2.14.1 is the first on zip ^9, and taking it also
-# moves tauri to >= 2.12. The updater extracts only a bundle whose signature
-# download() has already verified, and the desktop installs only via
-# downloadAndInstall. Three of the advisories concern what extraction does
-# with a malicious archive: Unix permission bits (SUID/SGID, modes through
-# symlinks), which Windows does not have, and symlink targets outside the
-# destination. RUSTSEC-2026-0429 does apply on Windows: ZipArchive::extract()
-# aborts the process on a symlink entry that declares a huge size, and the
-# updater calls extract() when the verified bundle is a zip. TapChat ships its
-# Windows updates as the signed .msi and -setup.exe themselves
-# (createUpdaterArtifacts: true), so no genuine update takes that branch, and
-# a zip that passes verification needs the signing key, which could ship any
-# installer. Remove these entries when Cargo.lock takes tauri-plugin-updater
-# >= 2.14.1.
 # crypto-bigint 0.5 comes in through elliptic-curve 0.13 (p256, p384, k256),
 # which openmls_rust_crypto, openmls_basic_credential and the vendored
 # hpke-rs-rust-crypto require; the openmls crates still require p256 0.13 in
@@ -52,11 +37,7 @@ ignore = [
   "RUSTSEC-2026-0194",
   "RUSTSEC-2026-0195",
   "RUSTSEC-2026-0235",
-  "RUSTSEC-2026-0367",
-  "RUSTSEC-2026-0368",
-  "RUSTSEC-2026-0369",
   "RUSTSEC-2026-0387",
-  "RUSTSEC-2026-0429",
   "RUSTSEC-2026-0459",
 ]
 informational_warnings = ["unmaintained", "unsound"]
