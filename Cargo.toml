@@ -1,6 +1,6 @@
 [workspace]
 members = [".", "crates/tapchat_transport_adapter", "app/desktop/src-tauri"]
-exclude = ["third_party/rust/hpke-rs"]
+exclude = ["third_party/rust/hpke-rs", "third_party/rust/openmls"]
 resolver = "2"
 
 [package]
@@ -42,7 +42,7 @@ base64 = "0.22"
 bip39 = "2"
 chacha20poly1305 = "0.10"
 clap = { version = "4", features = ["derive"] }
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+ed25519-dalek = "3"
 futures-util = "0.3"
 fs2 = "0.4"
 hkdf = "0.12"
@@ -88,8 +88,13 @@ proptest = "1.11"
 # must stay on one upstream commit because that commit changed their shared
 # provider API. The unused libcrux backend is dropped, which keeps its
 # libcrux-kem 0.0.9 (RUSTSEC-2026-0330, RUSTSEC-2026-0331) out of Cargo.lock.
-# Only package manifests are patched; Rust sources are unchanged.
+# The X25519 adapter uses the provider's rand_core 0.10 implementation.
 [patch.crates-io]
 hpke-rs = { path = "third_party/rust/hpke-rs" }
 hpke-rs-crypto = { path = "third_party/rust/hpke-rs/traits" }
 hpke-rs-rust-crypto = { path = "third_party/rust/hpke-rs/rust_crypto_provider" }
+# The two published OpenMLS adapters still require ed25519-dalek 2.
+# Keep the MLS protocol and storage crates on their current releases.
+# See third_party/rust/openmls/PATCHES.md for the upstream sources and delta.
+openmls_basic_credential = { path = "third_party/rust/openmls/openmls_basic_credential" }
+openmls_rust_crypto = { path = "third_party/rust/openmls/openmls_rust_crypto" }
