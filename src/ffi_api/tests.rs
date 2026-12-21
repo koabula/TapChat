@@ -17871,7 +17871,7 @@ pub(crate) mod tests {
             made_at_ms: 0,
         });
         assert!(
-            !engine.try_complete_direct_recover(&conversation_id, true),
+            !engine.try_complete_direct_recover(&conversation_id),
             "a pending commit keeps Recover closed"
         );
         assert!(engine.state.conversations[&conversation_id]
@@ -17893,7 +17893,7 @@ pub(crate) mod tests {
         conversation.pcs.pending_commits.clear();
         conversation.rebuild.reset_requested = true;
         assert!(
-            !engine.try_complete_direct_recover(&conversation_id, true),
+            !engine.try_complete_direct_recover(&conversation_id),
             "a pending rebuild keeps Recover closed"
         );
         engine
@@ -17916,18 +17916,18 @@ pub(crate) mod tests {
             "AA",
         ));
         assert!(
-            !engine.try_complete_direct_recover(&conversation_id, true),
+            !engine.try_complete_direct_recover(&conversation_id),
             "a queued envelope keeps Recover closed"
         );
         engine.state.outbox.clear();
         engine.state.mls_rows_carry_store = true;
         assert!(
-            !engine.try_complete_direct_recover(&conversation_id, true),
+            !engine.try_complete_direct_recover(&conversation_id),
             "legacy provider rows keep Recover closed"
         );
         engine.state.mls_rows_carry_store = false;
 
-        assert!(engine.try_complete_direct_recover(&conversation_id, true));
+        assert!(engine.try_complete_direct_recover(&conversation_id));
         let recovered = &engine.state.conversations[&conversation_id];
         assert_eq!(recovered.pcs.pcs_recovered_epoch, Some(epoch));
         assert!(recovered
