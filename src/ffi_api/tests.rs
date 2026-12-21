@@ -17834,6 +17834,122 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn direct_pcs_recover_gate_rejects_old_domain_roots_and_clears_previous_wrap() {
+        let mut chat = paired_direct_chat();
+        let conversation_id = chat.conversation_id.clone();
+        let engine = &mut chat.alice;
+        engine.state.pending_outbox.clear();
+        engine.state.outbox.clear();
+
+        let epoch = conversation_epoch(engine, &conversation_id);
+        engine
+            .state
+            .conversations
+            .get_mut(&conversation_id)
+            .expect("conversation")
+            .lanes
+            .as_mut()
+            .expect("lanes")
+            .wrap_prev = Some(crate::conversation::LaneWrapCache {
+            epoch,
+            key: [7; crate::lane_wrap::WRAP_KEY_LEN],
+            commit_key: Some([8; crate::lane_wrap::WRAP_KEY_LEN]),
+        });
+
+        let conversation = engine
+            .state
+            .conversations
+            .get_mut(&conversation_id)
+            .expect("conversation");
+        conversation.pcs.pending_commits.push(crate::direct_pcs::PendingCommit {
+            base_epoch: epoch,
+            commit_hash: "sha256:test".into(),
+            won_arbitration: true,
+            wrap_key: Some([9; crate::lane_wrap::WRAP_KEY_LEN]),
+            inbound_key: Some([10; crate::lane_wrap::WRAP_KEY_LEN]),
+            key_package_b64: None,
+            made_at_ms: 0,
+        });
+        assert!(
+            !engine.try_complete_direct_recover(&conversation_id, true),
+            "a pending commit keeps Recover closed"
+        );
+        assert!(engine.state.conversations[&conversation_id]
+            .pcs
+            .pcs_recovered_epoch
+            .is_none());
+        assert!(engine.state.conversations[&conversation_id]
+            .lanes
+            .as_ref()
+            .expect("lanes")
+            .wrap_prev
+            .is_some());
+
+        let conversation = engine
+            .state
+            .conversations
+            .get_mut(&conversation_id)
+            .expect("conversation");
+        conversation.pcs.pending_commits.clear();
+        conversation.rebuild.reset_requested = true;
+        assert!(
+            !engine.try_complete_direct_recover(&conversation_id, true),
+            "a pending rebuild keeps Recover closed"
+        );
+        engine
+            .state
+            .conversations
+            .get_mut(&conversation_id)
+            .expect("conversation")
+            .rebuild = Default::default();
+
+        let lane = engine.state.conversations[&conversation_id]
+            .lanes
+            .as_ref()
+            .expect("lanes")
+            .outbound_lane
+            .clone();
+        engine.state.outbox.push(Envelope::with_bytes(
+            chat.bob_device_id.clone(),
+            lane,
+            crate::model::random_opaque_id(),
+            "AA",
+        ));
+        assert!(
+            !engine.try_complete_direct_recover(&conversation_id, true),
+            "a queued envelope keeps Recover closed"
+        );
+        engine.state.outbox.clear();
+        engine.state.mls_rows_carry_store = true;
+        assert!(
+            !engine.try_complete_direct_recover(&conversation_id, true),
+            "legacy provider rows keep Recover closed"
+        );
+        engine.state.mls_rows_carry_store = false;
+
+        assert!(engine.try_complete_direct_recover(&conversation_id, true));
+        let recovered = &engine.state.conversations[&conversation_id];
+        assert_eq!(recovered.pcs.pcs_recovered_epoch, Some(epoch));
+        assert!(recovered
+            .lanes
+            .as_ref()
+            .expect("lanes")
+            .wrap_prev
+            .is_none());
+
+        let restored = CoreEngine::try_from_restored_state(engine.refresh_snapshot())
+            .expect("restore recovered snapshot");
+        let restored_state = &restored.state.conversations[&conversation_id];
+        assert_eq!(restored_state.pcs.pcs_recovered_epoch, Some(epoch));
+        assert!(restored_state
+            .lanes
+            .as_ref()
+            .expect("lanes")
+            .wrap_prev
+            .is_none());
+    }
+
+    #[test]
     fn direct_future_epoch_application_replays_after_commit() {
         let mut chat = paired_direct_chat();
         let conversation_id = chat.conversation_id.clone();
