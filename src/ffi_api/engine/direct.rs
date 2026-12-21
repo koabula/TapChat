@@ -3534,6 +3534,12 @@ impl CoreEngine {
             unconfirmed: abandoned.unconfirmed,
             ..Default::default()
         };
+        // The old group has been replaced.  Its previous inbound wrap cannot
+        // authenticate frames in the new group and must not survive in the
+        // persisted conversation snapshot.
+        if let Some(lanes) = state.lanes.as_mut() {
+            lanes.clear_previous_inbound_wrap();
+        }
         self.discard_pending_commits(abandoned.pending_commits);
         Ok(())
     }
@@ -3547,7 +3553,7 @@ impl CoreEngine {
     /// It returns whether the marker and old-domain state changed.  Callers
     /// that observe `true` must include the conversation and MLS state in
     /// their normal persistence batch.
-    pub(super) fn try_complete_direct_recover(
+    pub(crate) fn try_complete_direct_recover(
         &mut self,
         conversation_id: &str,
         successor_accepted: bool,
