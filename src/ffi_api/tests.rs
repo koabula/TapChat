@@ -14376,6 +14376,50 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn first_contact_requires_a_valid_reply_lane_before_joining() {
+        for reply_lane in [None, Some("invalid-lane")] {
+            let mut chat = unjoined_direct_chat();
+            let conversation_id = crate::model::random_opaque_id();
+            let alice = chat.alice.state.local_identity.as_ref().expect("alice");
+            let bob = chat.bob.state.local_identity.as_ref().expect("bob");
+            let package = crate::mls_adapter::PeerDeviceKeyPackage {
+                user_id: bob.user_identity.user_id.clone(),
+                device_id: chat.bob_device_id.clone(),
+                device_public_key: bob.device_identity.device_public_key.clone(),
+                key_package_b64: local_key_package_ref(&chat.bob),
+            };
+            let artifacts = chat
+                .alice
+                .state
+                .mls_adapter
+                .as_mut()
+                .expect("alice adapter")
+                .create_conversation_with_reply_lane(
+                    &conversation_id,
+                    &[package],
+                    reply_lane,
+                    None,
+                    Some(&crate::mls_adapter::CreatorRootProof::of(alice)),
+                )
+                .expect("create");
+            let welcome = Envelope::with_bytes(
+                chat.bob_device_id.clone(),
+                crate::model::random_opaque_id(),
+                crate::model::random_opaque_id(),
+                artifacts.welcomes[0].payload_b64.clone(),
+            );
+            let before = welcome_trace(&chat.bob, &conversation_id);
+            let output = deliver_inbox_envelope(&mut chat.bob, &chat.bob_device_id, welcome, 1);
+            assert_eq!(welcome_trace(&chat.bob, &conversation_id), before);
+            assert!(chat.bob.state.pending_outbox.is_empty());
+            assert!(!output
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CoreEffect::RegisterAcceptedLane { .. })));
+        }
+    }
+
     /// **The token for this inbox is registered only once the Welcome passes
     /// its check (E2).** The host releases the Welcome from the first-contact
     /// queue and admits nothing under its token on its own; the recipient

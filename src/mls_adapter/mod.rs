@@ -133,6 +133,8 @@ pub struct WelcomeInspection {
     pub conversation_id: String,
     pub author_user_id: String,
     pub author_device_id: String,
+    /// Only first contact needs a new route. A rebuild can keep its old one.
+    pub has_valid_reply_lane: bool,
     /// The author's leaf signature key, hex. Staging verified the GroupInfo
     /// signature under it, so a caller that finds it equal to a device key it
     /// trusts knows who made the Welcome before anything is stored.
@@ -1728,9 +1730,7 @@ impl MlsAdapter {
         // is self-asserted: it names a sender only if the carried root key
         // vouches for the key that signed it. A rebuild has no reply lane;
         // its author is checked against the receiver's own contact state.
-        let first_contact = extensions
-            .unknown(Self::REPLY_LANE_EXTENSION_TYPE)
-            .is_some();
+        let reply_lane = extensions.unknown(Self::REPLY_LANE_EXTENSION_TYPE);
         let author_user_public_key =
             match extensions.unknown(Self::CREATOR_ROOT_PROOF_EXTENSION_TYPE) {
                 Some(extension) => Some(verify_creator_root_proof(
@@ -1739,13 +1739,16 @@ impl MlsAdapter {
                     &author_device_id,
                     sender.signature_key().as_slice(),
                 )?),
-                None if first_contact => return None,
+                None if reply_lane.is_some() => return None,
                 None => None,
             };
         Some(WelcomeInspection {
             conversation_id,
             author_user_id,
             author_device_id,
+            has_valid_reply_lane: reply_lane
+                .and_then(|extension| std::str::from_utf8(&extension.0).ok())
+                .is_some_and(crate::model::is_opaque_id),
             author_signature_key,
             identity_bundle_ref,
             author_user_public_key,

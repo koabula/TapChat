@@ -594,7 +594,9 @@ impl CoreEngine {
                     None if existing.rebuild.awaits_peer_welcome => WelcomeAdmission::PeerReset,
                     None => return Ok(InboundFrameResolution::Rejected),
                 }
-            } else if wrapped_under.is_some() {
+            } else if wrapped_under.is_some() || !inspection.has_valid_reply_lane {
+                // A new session must be able to send ContactAccepted. Check
+                // its route on the staged Welcome before Join consumes a key.
                 return Ok(InboundFrameResolution::Rejected);
             } else {
                 WelcomeAdmission::FirstContact
