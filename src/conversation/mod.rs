@@ -135,6 +135,12 @@ impl ConversationLanes {
             crate::lane_wrap::WRAP_DIR_C1
         }
     }
+
+    /// Retire the previous inbound wrap after the concrete PCS recovery gate
+    /// has established that no pending race can still use it.
+    pub fn clear_previous_inbound_wrap(&mut self) {
+        self.wrap_prev = None;
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

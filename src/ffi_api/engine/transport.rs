@@ -4022,6 +4022,13 @@ impl CoreEngine {
                                     // Before the peer is recorded as seen here,
                                     // which would let the kept frames go unsent.
                                     self.resend_unconfirmed_frames(&conversation_id)?;
+                                    // A replacement Welcome is an accepted
+                                    // successor for an existing conversation.
+                                    // The gate still refuses while any old
+                                    // outbox or provider copy remains.
+                                    if replaces_session {
+                                        self.try_complete_direct_recover(&conversation_id, true);
+                                    }
                                     self.record_authenticated_inbound(
                                         &conversation_id,
                                         &inbound_peer_user_id,

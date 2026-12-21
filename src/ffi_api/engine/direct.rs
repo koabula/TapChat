@@ -3538,6 +3538,70 @@ impl CoreEngine {
         Ok(())
     }
 
+    /// Complete the concrete PCS recovery step after the peer has followed a
+    /// local successor.  The gate deliberately sits after pending resolution
+    /// rather than at rotation time because the previous inbound wrap and
+    /// race material may still be needed for a delayed authenticated frame.
+    ///
+    /// This is an implementation witness for the abstract `Recover` event.
+    /// It returns whether the marker and old-domain state changed.  Callers
+    /// that observe `true` must include the conversation and MLS state in
+    /// their normal persistence batch.
+    pub(super) fn try_complete_direct_recover(
+        &mut self,
+        conversation_id: &str,
+        successor_accepted: bool,
+    ) -> bool {
+        if !successor_accepted || !self.conversation_is_direct(conversation_id) {
+            return false;
+        }
+        // A restored legacy row still contains a self-contained provider dump
+        // in every conversation row.  Do not expose a PCS marker until the
+        // shared-store rewrite has completed.
+        if self.state.mls_rows_carry_store {
+            return false;
+        }
+        let Some(state) = self.state.conversations.get(conversation_id) else {
+            return false;
+        };
+        if !state.pcs.pending_commits.is_empty()
+            || !state.pcs.unconfirmed.is_empty()
+            || !state.rebuild.is_empty()
+        {
+            return false;
+        }
+        let has_pending_outbox = self.state.pending_outbox.iter().any(|item| {
+            self.conversation_id_for_lane(&item.envelope.lane)
+                .as_deref()
+                == Some(conversation_id)
+        }) || self.state.outbox.iter().any(|envelope| {
+            self.conversation_id_for_lane(&envelope.lane).as_deref() == Some(conversation_id)
+        });
+        if has_pending_outbox {
+            return false;
+        }
+        let Some(epoch) = self
+            .state
+            .mls_adapter
+            .as_ref()
+            .and_then(|adapter| adapter.export_group_summary(conversation_id).ok())
+            .map(|summary| summary.epoch)
+        else {
+            return false;
+        };
+        let Some(state) = self.state.conversations.get_mut(conversation_id) else {
+            return false;
+        };
+        if state.pcs.pcs_recovered_epoch == Some(epoch) {
+            return false;
+        }
+        if let Some(lanes) = state.lanes.as_mut() {
+            lanes.clear_previous_inbound_wrap();
+        }
+        state.pcs.pcs_recovered_epoch = Some(epoch);
+        true
+    }
+
     /// A frame of the peer's authenticated in `peer_epoch` of the session.
     ///
     /// If this device was still waiting for the peer to join, it has now, and
@@ -3555,7 +3619,9 @@ impl CoreEngine {
                 state.pcs.resolve_pending(peer_epoch)
             })
             .unwrap_or_default();
+        let successor_accepted = !resolved.is_empty();
         self.discard_pending_commits(resolved);
+        self.try_complete_direct_recover(conversation_id, successor_accepted);
     }
 
     /// Whether an outbox item waits for its session's peer to join; see

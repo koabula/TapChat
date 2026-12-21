@@ -152,6 +152,12 @@ pub struct DirectPcsState {
     /// pending, and carried into the next group when this one is replaced.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unconfirmed: Vec<UnconfirmedFrame>,
+    /// The epoch for which this device has completed the concrete PCS
+    /// recovery gate.  This is an implementation witness, not the generic
+    /// MLS health bit.  It is set only after the peer has accepted a local
+    /// successor and all old-domain roots have converged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pcs_recovered_epoch: Option<u64>,
 }
 
 /// Before the pending set, state kept at most one own commit, as
@@ -206,6 +212,7 @@ impl DirectPcsState {
         self.self_rotated_at_ms = Some(now_ms);
         self.pending_commits.push(commit);
         self.rotate_now = false;
+        self.pcs_recovered_epoch = None;
     }
 
     /// Our latest commit that is still pending.
@@ -457,12 +464,14 @@ mod tests {
     fn mark_rotated_clears_the_debt_and_resets_the_staleness_clock() {
         let mut state = DirectPcsState {
             self_rotated_at_ms: Some(0),
+            pcs_recovered_epoch: Some(7),
             ..Default::default()
         };
         state.self_debt = DIRECT_PCS_COMMIT_INTERVAL;
         state.mark_rotated(own_commit(7, "sha256:mine", true), DIRECT_PCS_MAX_AGE_MS);
         assert_eq!(state.self_debt, 0);
         assert_eq!(state.self_rotated_at_ms, Some(DIRECT_PCS_MAX_AGE_MS));
+        assert_eq!(state.pcs_recovered_epoch, None);
         assert!(!state.should_rotate(true, DIRECT_PCS_MAX_AGE_MS * 2 - 1));
     }
 

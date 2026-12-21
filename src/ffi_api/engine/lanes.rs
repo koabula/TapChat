@@ -499,14 +499,25 @@ impl CoreEngine {
         conversation_id: &str,
         payload_b64: &str,
     ) -> Option<(Vec<u8>, [u8; lane_wrap::WRAP_KEY_LEN], WrapKind)> {
-        let key = *self
+        let expected = self
             .state
             .conversations
             .get(conversation_id)?
             .rebuild
-            .expected_key()?;
+            .expected
+            .as_ref()?;
+        let now_ms = current_unix_millis(self.state.message_nonce);
+        if now_ms.saturating_sub(expected.at_ms) >= crate::direct_rebuild::EXPECTED_REBUILD_TTL_MS {
+            return None;
+        }
+        let key = expected.key;
         let wrapped = STANDARD.decode(payload_b64).ok()?;
-        lane_wrap::unwrap_frame(&key, &wrapped).map(|frame| (frame, key, WrapKind::Commit))
+        let frame = lane_wrap::unwrap_frame(&key, &wrapped)?;
+        let (mls_b64, _) = crate::direct_frame::decode(&frame).ok()?;
+        if !MlsAdapter::payload_is_welcome(&mls_b64) {
+            return None;
+        }
+        Some((frame, key, WrapKind::Commit))
     }
 
     /// Admit a Welcome. For a conversation this device already holds, see

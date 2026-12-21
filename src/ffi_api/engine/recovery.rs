@@ -739,6 +739,9 @@ impl CoreEngine {
     }
 
     pub(super) fn clear_recovery_context_as_healthy(&mut self, conversation_id: &str) {
+        // `Healthy` is the generic recovery/UI state.  It is deliberately
+        // independent from the concrete PCS marker, which is set only by
+        // `try_complete_direct_recover` after the old-domain gate succeeds.
         self.state.recovery_contexts.remove(conversation_id);
         if let Some(state) = self.state.conversations.get_mut(conversation_id) {
             if state.conversation.state != ConversationState::NeedsRebuild {
